@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+.vs/
+*.user
+*.log
+.env
+node_modules/
+dist/
+playwright-report/
+test-results/

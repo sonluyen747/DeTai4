@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#174b3c" />
+    <title>Bếp Nhà · Đặt món</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/" aria-label="Bếp Nhà trang chủ"
+        ><span class="logo">B</span
+        ><span>Bếp Nhà<small>NGON LÀNH, TỪ CĂN BẾP</small></span></a
+      >
+      <nav>
+        <a href="#menu">Thực đơn</a><a href="#orders">Đơn hàng</a
+        ><span class="open"><i></i> Bếp đang mở</span>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <div>
+          <div class="eyebrow">MỖI BỮA ĂN, MỘT NIỀM VUI</div>
+          <h1>Hôm nay,<br />bạn muốn ăn gì?</h1>
+          <p>
+            Chọn món bạn thích. Bếp Nhà sẽ lo phần còn lại.<br />Theo dõi từng
+            bước chế biến ngay tại đây.
+          </p>
+          <a class="button" href="#menu">Khám phá thực đơn <span>↗</span></a>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="stamp">TƯƠI NGON<br />MỖI NGÀY ✧</div>
+          <div class="plate"><span>🍛</span></div>
+          <div class="art-caption">
+            Một chút ấm áp.<br /><strong>Một bữa thật ngon.</strong>
+          </div>
+        </div>
+      </section>
+      <div id="global-error" class="error" role="alert" hidden></div>
+      <div class="layout">
+        <section id="menu">
+          <div class="section-heading">
+            <div>
+              <div class="eyebrow">CHỌN MÓN YÊU THÍCH</div>
+              <h2>Thực đơn hôm nay</h2>
+            </div>
+            <span id="menu-count" class="muted"></span>
+          </div>
+          <div id="filters" class="filters" aria-label="Lọc món"></div>
+          <div id="menu-grid" class="menu-grid" aria-live="polite">
+            Đang tải thực đơn…
+          </div>
+        </section>
+        <aside class="cart">
+          <div class="section-heading">
+            <h2>Giỏ món của bạn</h2>
+            <span id="cart-count" class="count">0</span>
+          </div>
+          <div id="cart-items"></div>
+          <form id="checkout">
+            <label for="customer">Tên của bạn</label
+            ><input
+              id="customer"
+              name="customerName"
+              maxlength="100"
+              placeholder="Bếp nên gọi bạn là gì?"
+              required
+              autocomplete="name"
+            />
+            <div class="total">
+              <span>Tổng cộng</span><strong id="cart-total">0 ₫</strong>
+            </div>
+            <p id="checkout-error" class="error" role="alert" hidden></p>
+            <button id="submit" class="primary" type="submit" disabled>
+              Đặt món ngay <span>→</span>
+            </button>
+          </form>
+          <p class="cart-note">
+            Món ăn được chế biến theo thứ tự đặt.<br />Bạn có thể hủy khi đơn
+            còn đang chờ.
+          </p>
+        </aside>
+      </div>
+      <section id="tracking" class="tracking" hidden aria-live="polite">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">TỪ BẾP ĐẾN BÀN ĂN</div>
+            <h2>Đơn hàng của bạn</h2>
+          </div>
+          <span id="connection" class="connection">Đang kết nối…</span>
+        </div>
+        <div id="order-detail"></div>
+        <p id="tracking-error" class="error" role="alert" hidden></p>
+      </section>
+      <section id="orders" class="orders">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">MỌI THỨ Ở MỘT NƠI</div>
+            <h2>Danh sách đơn hàng</h2>
+          </div>
+          <button id="refresh-orders" class="outline">Làm mới</button>
+        </div>
+        <form id="lookup" class="lookup">
+          <label for="order-id">Tra cứu mã đơn</label
+          ><input
+            id="order-id"
+            placeholder="Nhập mã đơn đầy đủ (UUID)"
+            required
+          /><button class="primary">Tra cứu</button>
+        </form>
+        <p id="lookup-error" class="error" role="alert" hidden></p>
+        <div id="order-list">Đang tải đơn hàng…</div>
+        <small class="muted"
+          >Hiển thị tối đa 200 đơn mới nhất · Bản demo dùng chung, không yêu cầu
+          đăng nhập.</small
+        >
+      </section>
+    </main>
+    <footer>
+      <span class="brand-text">Bếp Nhà.</span
+      ><span>Đề tài 04 · Hệ thống đặt món và xử lý tại bếp</span
+      ><span>Chúc bạn ngon miệng ♡</span>
+    </footer>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

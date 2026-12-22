@@ -1,0 +1,88 @@
+name: detai4
+x-db: &db
+  ConnectionStrings__Orders: "Host=postgres;Database=kitchen;Username=app;Password=${DB_PASSWORD:-app};Timeout=5"
+x-bus: &bus
+  AMQP_URL: "amqp://app:${MQ_PASSWORD:-app}@rabbitmq:5672"
+x-start: &start
+  migrate:
+    condition: service_completed_successfully
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-app}
+      POSTGRES_DB: kitchen
+    ports: ["127.0.0.1:${DB_PORT:-5432}:5432"]
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d kitchen"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+  migrate:
+    image: postgres:16-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${DB_PASSWORD:-app}
+    volumes: ["./migrations:/sql:ro"]
+    command: ["psql","-h","postgres","-U","app","-d","kitchen","-v","ON_ERROR_STOP=1","-1","-f","/sql/001_init.sql"]
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: app
+      RABBITMQ_DEFAULT_PASS: ${MQ_PASSWORD:-app}
+    ports: ["127.0.0.1:${MQ_PORT:-5672}:5672","127.0.0.1:${MQ_UI_PORT:-15672}:15672"]
+    volumes: ["rabbit-data:/var/lib/rabbitmq"]
+    healthcheck:
+      test: ["CMD","rabbitmq-diagnostics","-q","ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  api:
+    build: {context: ., dockerfile: OrderApi/Dockerfile}
+    restart: unless-stopped
+    environment:
+      <<: *db
+      ASPNETCORE_HTTP_PORTS: "3000"
+    depends_on: *start
+    ports: ["127.0.0.1:${API_PORT:-3000}:3000"]
+  worker:
+    build: {context: ., dockerfile: KitchenWorker/Dockerfile}
+    restart: unless-stopped
+    depends_on: *start
+    environment:
+      <<: [*db, *bus]
+      START_DELAY_MS: ${START_DELAY_MS:-2500}
+      COOK_TIME_MS: ${COOK_TIME_MS:-8000}
+      MAX_ATTEMPTS: ${MAX_ATTEMPTS:-3}
+      RETRY_DELAY_MS: ${RETRY_DELAY_MS:-1000}
+  outbox:
+    build: {context: ., dockerfile: Outbox/Dockerfile}
+    restart: unless-stopped
+    depends_on: *start
+    environment:
+      <<: [*db, *bus]
+      OUTBOX_POLL_MS: ${OUTBOX_POLL_MS:-250}
+  notification:
+    build: {context: ., dockerfile: Notification/Dockerfile}
+    restart: unless-stopped
+    environment:
+      <<: *bus
+      API_URL: http://api:3000
+      ASPNETCORE_HTTP_PORTS: "3001"
+    ports: ["127.0.0.1:${NOTIFICATION_PORT:-3001}:3001"]
+  client:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    depends_on: [api, notification]
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:80"]
+    volumes:
+      - ./client:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+volumes:
+  postgres-data:
+  rabbit-data:

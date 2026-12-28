@@ -1,7 +1,8 @@
-# Kiểm tra bản C# .NET 10
+# DeTai4 — Kiểm thử phân quyền
 
-Đã biên dịch Shared, Notification và Checks bằng SDK 10.0.404 với RabbitMQ.Client 7.2.0. Cả 12 kiểm tra đầu vào và định dạng sự kiện đều đạt. Docker Compose đọc được cấu hình gồm tám dịch vụ.
+- Biên dịch sáu project .NET 10 với Npgsql và RabbitMQ.Client thật, không lỗi hoặc cảnh báo.
+- 26/26 kiểm tra trong chế độ --roles đạt. Có kiểm tra quyền khách chưa đăng nhập, đăng ký, từ chối truy cập quản trị, cô lập danh sách và chi tiết đơn, từ chối hủy hoặc mở SSE cho đơn của người khác, đăng xuất và đăng nhập lại.
+- Kiểm tra Chrome với API thật và PostgreSQL tạm. Quản trị viên thêm món, ngưng bán, lọc và hủy đơn thành công. Đăng xuất ở một tab làm tab quản trị thứ hai quay về màn hình khách. Khách trên màn hình 390 × 844 giữ được giỏ khi đăng ký, đặt và hủy đơn của mình. API từ chối món đã ngưng bán.
+- Chạy migration hai lần trên cơ sở dữ liệu thử thành công. Dữ liệu Docker hiện có không bị thay đổi trong kiểm thử.
 
-Không có Npgsql trong cache và không truy cập được NuGet tại phiên chuyển đổi. Đã kiểm tra biên dịch trên bản sao tạm dùng DbProviderFactories thay cho lời gọi khởi tạo NpgsqlConnection. Bước đó chỉ kiểm tra cú pháp và kiểu dữ liệu phần còn lại. Mã giao dùng Npgsql thật.
-
-Chưa xác minh build đầy đủ, kết nối PostgreSQL, RabbitMQ, giao diện, xử lý khi khởi động lại hay kiểm thử tích hợp C# vì không truy cập được Docker Engine. Xem các lệnh trong README. Kết quả kiểm thử của phiên bản cũ không áp dụng cho bản C#.
+Phiên kiểm thử dùng PostgreSQL 19 tạm, OrderApi và Notification chạy bằng .NET, proxy HTTP cục bộ thay Nginx. Không truy cập được Docker Engine. Chưa chạy lại toàn bộ luồng RabbitMQ, KitchenWorker, chuyển Preparing → Ready và SSE thành công với tài khoản sau thay đổi này. Xem README để chạy cả hai chế độ Checks trên Docker.

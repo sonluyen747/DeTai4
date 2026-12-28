@@ -52,12 +52,12 @@ public class Store(Func<DbConnection> factory)
     }
 
     public const string Menu = """
-        SELECT coalesce(json_agg(m ORDER BY id),'[]')::text FROM menu_items m
+        SELECT coalesce(json_agg(m ORDER BY id),'[]')::text FROM menu_items m WHERE available
         """;
     public const string List = """
         SELECT coalesce(json_agg(s ORDER BY s."createdAt" DESC,s.id DESC),'[]')::text
         FROM (SELECT id,customer_name AS "customerName",status,version,created_at AS "createdAt"
-              FROM orders ORDER BY created_at DESC,id DESC LIMIT 200) s
+              FROM orders WHERE (@p0 OR account_id=@p1) ORDER BY created_at DESC,id DESC LIMIT 200) s
         """;
     public const string Detail = """
         SELECT json_build_object('id',o.id,'customerName',o.customer_name,'status',o.status,
@@ -65,7 +65,7 @@ public class Store(Func<DbConnection> factory)
             'items',json_agg(json_build_object('menuItemId',i.menu_item_id,'name',i.name,
             'unitPrice',i.unit_price,'quantity',i.quantity) ORDER BY i.menu_item_id),
             'total',sum(i.quantity::bigint*i.unit_price))::text
-        FROM orders o JOIN order_items i ON i.order_id=o.id WHERE o.id=@p0 GROUP BY o.id
+        FROM orders o JOIN order_items i ON i.order_id=o.id WHERE o.id=@p0 AND (@p1 OR o.account_id=@p2) GROUP BY o.id
         """;
 
     static async Task Record(DbConnection db, DbTransaction tx, Guid id)
@@ -77,32 +77,32 @@ public class Store(Func<DbConnection> factory)
         if (await cmd.ExecuteNonQueryAsync() != 1) throw new InvalidOperationException("Missing order");
     }
 
-    public async Task<(Guid Id,string Json)?> Create(OrderInput input)
+    public async Task<(Guid Id,string Json)?> Create(OrderInput input, Guid owner)
     {
         if (!input.Valid()) return null;
         await using var db = await Open();
         await using var tx = await db.BeginTransactionAsync();
         var id = Guid.NewGuid();
         await using var insert = Sql(db, tx, """
-            INSERT INTO orders(id,customer_name,status,version) VALUES(@p0,@p1,'Pending',1)
-            """, id, input.CustomerName!.Trim());
+            INSERT INTO orders(id,customer_name,status,version,account_id) VALUES(@p0,@p1,'Pending',1,@p2)
+            """, id, input.CustomerName!.Trim(), owner);
         await insert.ExecuteNonQueryAsync();
         foreach (var line in input.Items!)
         {
             await using var item = Sql(db, tx, """
                 INSERT INTO order_items(order_id,menu_item_id,name,unit_price,quantity)
-                SELECT @p0,id,name,price,@p1 FROM menu_items WHERE id=@p2
+                SELECT @p0,id,name,price,@p1 FROM menu_items WHERE id=@p2 AND available FOR SHARE
                 """, id, line!.Quantity, line.MenuItemId);
             if (await item.ExecuteNonQueryAsync() != 1) return null; // disposal rolls back
         }
         await Record(db, tx, id);
-        await using var detail = Sql(db, tx, Detail, id);
+        await using var detail = Sql(db, tx, Detail, id, false, owner);
         var json = (string)(await detail.ExecuteScalarAsync())!;
         await tx.CommitAsync();
         return (id, json);
     }
 
-    public async Task<bool> Change(Guid id, string next)
+    public async Task<bool> Change(Guid id, string next, Guid? owner = null)
     {
         var expected = next switch {
             "Ready" => "Preparing",
@@ -114,8 +114,8 @@ public class Store(Func<DbConnection> factory)
         await using var update = Sql(db, tx, """
             UPDATE orders SET status=@p0,version=version+1,updated_at=clock_timestamp(),
               preparing_at=CASE WHEN @p0='Preparing' THEN clock_timestamp() ELSE preparing_at END
-            WHERE id=@p1 AND status=@p2
-            """, next,id,expected);
+            WHERE id=@p1 AND status=@p2 AND (@p3 OR account_id=@p4)
+            """, next,id,expected,owner is null,owner ?? Guid.Empty);
         if (await update.ExecuteNonQueryAsync() == 0) return false;
         await Record(db,tx,id);
         await tx.CommitAsync();

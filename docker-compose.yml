@@ -28,7 +28,7 @@ services:
     environment:
       PGPASSWORD: ${DB_PASSWORD:-app}
     volumes: ["./migrations:/sql:ro"]
-    command: ["psql","-h","postgres","-U","app","-d","kitchen","-v","ON_ERROR_STOP=1","-1","-f","/sql/001_init.sql"]
+    command: ["psql","-h","postgres","-U","app","-d","kitchen","-v","ON_ERROR_STOP=1","-1","-f","/sql/001_init.sql","-f","/sql/002_accounts.sql"]
   rabbitmq:
     image: rabbitmq:4-management-alpine
     hostname: rabbitmq
@@ -48,6 +48,7 @@ services:
     environment:
       <<: *db
       ASPNETCORE_HTTP_PORTS: "3000"
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     depends_on: *start
     ports: ["127.0.0.1:${API_PORT:-3000}:3000"]
   worker:

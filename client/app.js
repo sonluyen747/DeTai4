@@ -34,8 +34,12 @@ function errorAt(selector, message = "") {
 async function api(path, options = {}) {
   const res = await fetch("/api" + path, {
     ...options,
-    headers: { "Content-Type": "application/json", ...options.headers },
+    headers: { "X-Bep-Request": "1", "Content-Type": "application/json", ...options.headers },
   });
+  if (res.status === 401 && account && !path.startsWith("/auth/")) {
+    location.reload();
+    throw new Error("Phiên đăng nhập đã hết hạn.");
+  }
   const data = await res.json();
   if (!res.ok)
     throw new Error(data.error?.message ?? "Không thể kết nối dịch vụ");
@@ -55,7 +59,7 @@ function renderMenu() {
       (m) =>
         `<article class="menu-card"><div class="food-art food-${m.id}"><span aria-hidden="true">${escape(m.icon)}</span><small>${escape(m.category)}</small></div><div class="food-info"><h3>${escape(m.name)}</h3><p>${escape(m.description)}</p><div class="price-row"><strong>${money(m.price)}</strong><button class="add" data-add="${m.id}" aria-label="Thêm ${escape(m.name)}">+</button></div></div></article>`,
     )
-    .join("");
+    .join("") || '<p class="muted">Hiện chưa có món đang bán.</p>';
 }
 function renderCart() {
   let total = 0,
@@ -170,6 +174,7 @@ async function watchOrder(order, scroll = true) {
 $("#checkout").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (submitting || !cart.size) return;
+  if (!account) return openAuth();
   submitting = true;
   renderCart();
   errorAt("#checkout-error");
@@ -216,7 +221,11 @@ $("#order-detail").addEventListener("click", async (e) => {
 });
 async function loadOrders() {
   try {
-    const orders = await api("/orders");
+    let orders = await api("/orders");
+    if (account.isAdmin) {
+      showCounts(orders);
+      if (filter) orders = orders.filter(o => o.status === filter);
+    }
     $("#order-list").innerHTML =
       orders
         .map(
@@ -224,7 +233,7 @@ async function loadOrders() {
             `<button class="order-row" data-order="${o.id}"><span><strong>${escape(o.customerName)}</strong><small>${o.id.slice(0, 8)}… · ${time(o.createdAt)}</small></span><span class="badge ${o.status}">${names[o.status]}</span><span aria-hidden="true">↗</span></button>`,
         )
         .join("") ||
-      '<p class="muted">Chưa có đơn hàng. Hãy đặt món đầu tiên!</p>';
+      '<p class="muted">Chưa có đơn hàng phù hợp.</p>';
     errorAt("#lookup-error");
   } catch (e) {
     errorAt("#lookup-error", e.message);
@@ -251,6 +260,7 @@ $("#refresh-orders").addEventListener("click", loadOrders);
 // Snapshot polling also repairs gaps while the notification broker reconnects.
 setInterval(() => {
   if (current) void refreshCurrent();
+  if (account?.isAdmin && !document.hidden) void loadOrders();
 }, 5000);
 window.addEventListener("beforeunload", () => stream?.close());
 window.addEventListener("offline", () => {
@@ -264,13 +274,130 @@ window.addEventListener("offline", () => {
 window.addEventListener("online", () => {
   if (current) void watchOrder(current, false);
 });
-renderCart();
-try {
-  menu = await api("/menu");
-  renderMenu();
-} catch (e) {
-  $("#menu-grid").textContent =
-    "Không tải được thực đơn. Vui lòng tải lại trang.";
-  errorAt("#global-error", e.message);
+const sessions = typeof BroadcastChannel === "function" ? new BroadcastChannel("bep-session") : null;
+if (sessions) sessions.onmessage = () => location.reload();
+window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
+let account = null, registering = false, filter = "", dishes = [], editing = null;
+function openAuth(register = false) {
+  registering = register;
+  $("#auth-title").textContent = $("#auth-action").textContent =
+    register ? "Đăng ký" : "Đăng nhập";
+  $("#auth-switch").textContent = register
+    ? "Đã có tài khoản? Đăng nhập" : "Chưa có tài khoản? Đăng ký";
+  $("#password").autocomplete = register ? "new-password" : "current-password";
+  $("#password").value = "";
+  errorAt("#auth-error");
+  $("#auth").showModal();
 }
-await loadOrders();
+for (const b of document.querySelectorAll(".dismiss"))
+  b.onclick = () => b.closest("dialog").close();
+
+$("#auth-switch").onclick = () => openAuth(!registering);
+$("#account").onclick = async () => {
+  if (!account) return openAuth();
+  try {
+    await api("/auth/logout", { method: "POST" });
+    stream?.close();
+    sessions?.postMessage("logout");
+    location.replace("/");
+  } catch (e) { errorAt("#global-error", e.message); }
+};
+$("#auth-form").onsubmit = async e => {
+  e.preventDefault();
+  $("#auth-action").disabled = true;
+  try {
+    account = await api(registering ? "/auth/register" : "/auth/login", {
+      method: "POST",
+      body: JSON.stringify({username: $("#username").value, password: $("#password").value})
+    });
+    sessions?.postMessage("login");
+    $("#auth-form").reset();
+    $("#auth").close();
+    await displayAccount();
+    if (account.isAdmin) window.scrollTo(0,0);
+    else if (cart.size) $("#customer").focus();
+  } catch (err) { errorAt($("#auth").open ? "#auth-error" : "#global-error", err.message); }
+  finally { $("#auth-action").disabled = false; }
+};
+
+function showCounts(orders) {
+  $("#metrics").innerHTML = Object.entries({"":"Tất cả",...names}).map(([key,name]) =>
+    `<button data-filter="${key}" aria-pressed="${key===filter}">${name}<strong>${orders.filter(o=>!key||o.status===key).length}</strong></button>`
+  ).join("");
+  $("#orders-title").textContent = filter ? "Đơn hàng · "+names[filter] : "Tất cả đơn hàng";
+  $("#remove-filter").hidden = !filter;
+}
+$("#metrics").onclick = async e => {
+  const b = e.target.closest("[data-filter]");
+  if (!b) return;
+  filter = b.dataset.filter;
+  await loadOrders();
+  $("#orders").scrollIntoView();
+};
+$("#remove-filter").onclick = () => { filter = ""; void loadOrders(); };
+async function loadDishes() {
+  dishes = await api("/admin/menu");
+  $("#categories").innerHTML = [...new Set(dishes.map(m=>m.category))]
+    .map(c=>`<option value="${escape(c)}"></option>`).join("");
+  $("#dishes").innerHTML = dishes.map(m=>
+    `<div class="dish"><div><strong>${escape(m.name)}</strong><small>${escape(m.category)} · ${money(m.price)}</small></div>
+    <span class="badge ${m.available?"Ready":"Cancelled"}">${m.available?"Đang bán":"Tạm ngưng"}</span>
+    <button class="outline" data-edit="${m.id}" aria-label="Sửa ${escape(m.name)}">Sửa</button></div>`
+  ).join("");
+}
+function editDish(item) {
+  editing = item?.id;
+  $("#editor-title").textContent = editing ? "Chỉnh sửa món" : "Thêm món";
+  for (const field of ["name","price","category","description"])
+    $("#dish-"+field).value = item?.[field] ?? "";
+  $("#dish-available").checked = item?.available ?? true;
+  errorAt("#dish-error");
+  $("#editor").showModal();
+}
+$("#add-dish").onclick = () => editDish();
+$("#dishes").onclick = e => {
+  const b = e.target.closest("[data-edit]");
+  if (b) editDish(dishes.find(m=>m.id===Number(b.dataset.edit)));
+};
+$("#dish-form").onsubmit = async e => {
+  e.preventDefault();
+  const save = $("#dish-form .primary");
+  save.disabled = true;
+  try {
+    await api("/admin/menu"+(editing?"/"+editing:""),{
+      method: editing?"PUT":"POST",
+      body: JSON.stringify({
+        name:$("#dish-name").value, category:$("#dish-category").value,
+        description:$("#dish-description").value, price:Number($("#dish-price").value),
+        available:$("#dish-available").checked
+      })
+    });
+    $("#editor").close();
+    await loadDishes();
+  } catch(err) { errorAt($("#editor").open?"#dish-error":"#global-error",err.message); }
+  finally { save.disabled=false; }
+};
+async function displayAccount() {
+  const admin = !!account?.isAdmin;
+  $("#admin").hidden = !admin;
+  $(".hero").hidden = $(".layout").hidden = admin;
+  $("#orders").hidden = $("#orders-link").hidden = $("#identity").hidden = !account;
+  $("#menu-link").href = admin ? "#admin" : "#menu";
+  $("#menu-link").textContent = admin ? "Quản trị" : "Thực đơn";
+  $("#orders-link").textContent = admin ? "Đơn hàng" : "Đơn của tôi";
+  $("#tracking h2").textContent = admin ? "Chi tiết đơn hàng" : "Đơn hàng của bạn";
+  $("#identity").textContent = admin ? "Quản trị viên" : account?.username ?? "";
+  $("#account").textContent = account ? "Đăng xuất" : "Đăng nhập";
+  if (account && !$("#customer").value) $("#customer").value = account.username;
+  if (admin) await loadDishes();
+  if (account) await loadOrders();
+}
+try {
+  account = (await api("/auth/me")).account;
+  if (!account?.isAdmin) {
+    menu = await api("/menu");
+    renderMenu();
+    renderCart();
+  }
+  await displayAccount();
+} catch (e) { errorAt("#global-error",e.message); }

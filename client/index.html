@@ -14,11 +14,51 @@
         ><span>Bếp Nhà<small>NGON LÀNH, TỪ CĂN BẾP</small></span></a
       >
       <nav>
-        <a href="#menu">Thực đơn</a><a href="#orders">Đơn hàng</a
-        ><span class="open"><i></i> Bếp đang mở</span>
+        <a href="#menu" id="menu-link">Thực đơn</a>
+        <a href="#orders" id="orders-link" hidden>Đơn của tôi</a>
+        <span id="identity" hidden></span>
+        <button id="account" class="outline">Đăng nhập</button>
       </nav>
     </header>
+    <dialog id="auth" aria-labelledby="auth-title">
+      <form id="auth-form">
+        <button class="dismiss" type="button" aria-label="Đóng">×</button>
+        <div class="eyebrow">BẾP NHÀ</div>
+        <h2 id="auth-title">Đăng nhập</h2>
+        <p class="muted">Lưu đơn và theo dõi món của bạn trên mọi thiết bị.</p>
+        <label for="username">Tên đăng nhập</label>
+        <input id="username" required autocomplete="username" minlength="3" maxlength="32" pattern="[a-zA-Z0-9_.\-]{3,32}" placeholder="Ví dụ: sonluyen" />
+        <small>3–32 ký tự, dùng chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới.</small>
+        <label for="password">Mật khẩu</label>
+        <input id="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128" placeholder="Ít nhất 8 ký tự" />
+        <p id="auth-error" role="alert" class="error" hidden></p>
+        <button class="primary" id="auth-action">Đăng nhập</button>
+        <button type="button" class="switch" id="auth-switch">Chưa có tài khoản? Đăng ký</button>
+      </form>
+    </dialog>
     <main>
+      <section id="admin" hidden>
+        <div class="eyebrow">QUẢN TRỊ VIÊN</div>
+        <h2>Điều hành Bếp Nhà</h2>
+        <p class="muted">Lọc 200 đơn gần nhất theo trạng thái</p>
+        <div id="metrics"></div>
+        <div class="section-heading"><h2>Quản lý thực đơn</h2><button class="primary" id="add-dish">+ Thêm món</button></div>
+        <div id="dishes"></div>
+      </section>
+      <dialog id="editor" aria-labelledby="editor-title">
+        <form id="dish-form">
+          <button class="dismiss" type="button" aria-label="Đóng">×</button>
+          <h2 id="editor-title">Thêm món</h2>
+          <label for="dish-name">Tên món</label><input id="dish-name" required maxlength="80" />
+          <label for="dish-description">Mô tả</label><input id="dish-description" required maxlength="200" />
+          <label for="dish-category">Nhóm món</label><input id="dish-category" required maxlength="40" list="categories" />
+          <datalist id="categories"></datalist>
+          <label for="dish-price">Giá (đồng)</label><input id="dish-price" required type="number" min="0" max="100000000" step="1" />
+          <label><input type="checkbox" id="dish-available" /> Đang bán</label>
+          <p id="dish-error" class="error" role="alert" hidden></p>
+          <button class="primary">Lưu món</button>
+        </form>
+      </dialog>
       <section class="hero">
         <div>
           <div class="eyebrow">MỖI BỮA ĂN, MỘT NIỀM VUI</div>
@@ -93,11 +133,11 @@
         <div id="order-detail"></div>
         <p id="tracking-error" class="error" role="alert" hidden></p>
       </section>
-      <section id="orders" class="orders">
+      <section id="orders" class="orders" hidden>
         <div class="section-heading">
           <div>
             <div class="eyebrow">MỌI THỨ Ở MỘT NƠI</div>
-            <h2>Danh sách đơn hàng</h2>
+            <h2 id="orders-title">Đơn của tôi</h2><button id="remove-filter" class="outline" hidden>Xóa bộ lọc</button>
           </div>
           <button id="refresh-orders" class="outline">Làm mới</button>
         </div>
@@ -112,8 +152,7 @@
         <p id="lookup-error" class="error" role="alert" hidden></p>
         <div id="order-list">Đang tải đơn hàng…</div>
         <small class="muted"
-          >Hiển thị tối đa 200 đơn mới nhất · Bản demo dùng chung, không yêu cầu
-          đăng nhập.</small
+          >Hiển thị tối đa 200 đơn mới nhất.</small
         >
       </section>
     </main>

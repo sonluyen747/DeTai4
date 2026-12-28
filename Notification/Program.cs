@@ -8,7 +8,7 @@ builder.Services.AddHostedService<Subscriber>();
 builder.Services.AddHttpClient("orders",client => {
     client.BaseAddress = new Uri(builder.Configuration["API_URL"]!);
     client.Timeout = TimeSpan.FromSeconds(5);
-});
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseCookies=false, AllowAutoRedirect=false });
 var app = builder.Build();
 app.MapGet("/health",(Hub hub) => Results.Json(new { ok=hub.Ready },statusCode:hub.Ready?200:503));
 app.MapGet("/events/orders/{id}",async (string id,HttpContext ctx,Hub hub,IHttpClientFactory clients,CancellationToken ct) => {
@@ -19,9 +19,11 @@ app.MapGet("/events/orders/{id}",async (string id,HttpContext ctx,Hub hub,IHttpC
         await response.WriteAsJsonAsync(new { error=new { code,message } },ct);
     }
     if (!Guid.TryParseExact(id,"D",out var key)) { await Fail(400,"INVALID_ID","Mã đơn không hợp lệ."); return; }
+    using var api = clients.CreateClient("orders");
+    if (ctx.Request.Cookies["bep_session"] is { Length:64 } token && token.All(char.IsAsciiHexDigit))
+        api.DefaultRequestHeaders.Add("Cookie","bep_session="+token);
     try
     {
-        using var api = clients.CreateClient("orders");
         using var check = await api.GetAsync("/orders/"+key,ct);
         if (!check.IsSuccessStatusCode) {
             response.StatusCode=(int)check.StatusCode;
@@ -50,12 +52,16 @@ app.MapGet("/events/orders/{id}",async (string id,HttpContext ctx,Hub hub,IHttpC
             if (await Task.WhenAny(tick,data)==tick)
             {
                 if (!await tick) break;
+                using var verify = await api.GetAsync("/orders/"+key,ct);
+                if (!verify.IsSuccessStatusCode) break;
                 await response.WriteAsync(": heartbeat\n\n",ct);
                 tick=timer.WaitForNextTickAsync(ct).AsTask();
             }
             else
             {
                 if (!await data) break;
+                using var access = await api.GetAsync("/orders/"+key,ct);
+                if (!access.IsSuccessStatusCode) break;
                 while (channel.Reader.TryRead(out var ev))
                     await response.WriteAsync($"id: {ev.EventId}\nevent: order-status\ndata: {JsonSerializer.Serialize(ev,JsonSerializerOptions.Web)}\n\n",ct);
                 data=channel.Reader.WaitToReadAsync(ct).AsTask();
